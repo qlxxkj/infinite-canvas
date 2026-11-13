@@ -11,16 +11,23 @@
             Primary target is English: the dominant search traffic comes from
             non-Chinese regions, so the non-JS snapshot ships EN.
         -->
-        <title>Infinite Canvas — Free AI Video &amp; Image Generation on One Canvas</title>
+        <!--
+            Title/canonical are kept byte-identical to the runtime values set by
+            app-providers.tsx (document.title = meta.title; canonical = origin),
+            so Google sees no title_changed / canonical_changed between raw and
+            rendered HTML. Runtime may still swap these per locale, which is fine
+            because the raw EN snapshot is the canonical EN page.
+        -->
+        <title>Infinite Canvas</title>
         <meta
             name="description"
-            content="Infinite Canvas is a free, self-hosted AI canvas to generate, connect, and reshape images, video, text, and graphics — image-to-video, text-to-video, and free AI video generation in one reasoning workspace."
+            content="Infinite Canvas is a free, self-hosted AI canvas that generates, connects, and reshapes images, video, text, and graphics on one continuous reasoning workspace — image-to-video, text-to-video, and free AI video generation."
         />
         <meta name="keywords" content="free ai video, ai video free, ai video generator, image to video, text to video, free ai video generator, ai video generator, infinite canvas" />
         <meta name="robots" content="index, follow, max-image-preview:large" />
-        <link rel="canonical" href="https://hmstu.eu.org/" />
-        <link rel="alternate" hreflang="en-US" href="https://hmstu.eu.org/?lang=en-US" />
-        <link rel="alternate" hreflang="zh-CN" href="https://hmstu.eu.org/?lang=zh-CN" />
+        <link rel="canonical" href="https://www.hmstu.eu.org/" />
+        <link rel="alternate" hreflang="en-US" href="https://www.hmstu.eu.org/?lang=en-US" />
+        <link rel="alternate" hreflang="zh-CN" href="https://www.hmstu.eu.org/?lang=zh-CN" />
 
         <!-- Open Graph / social -->
         <meta property="og:type" content="website" />
@@ -30,8 +37,8 @@
             property="og:description"
             content="A free, self-hosted AI canvas for image-to-video, text-to-video, and free AI video generation."
         />
-        <meta property="og:url" content="https://hmstu.eu.org/" />
-        <meta property="og:image" content="https://hmstu.eu.org/logo.svg" />
+        <meta property="og:url" content="https://www.hmstu.eu.org/" />
+        <meta property="og:image" content="https://www.hmstu.eu.org/logo.svg" />
         <meta name="twitter:card" content="summary_large_image" />
 
         <link rel="icon" href="/logo.svg" />
@@ -43,7 +50,7 @@
                     "@context": "https://schema.org",
                     "@type": "WebSite",
                     "name": "Infinite Canvas",
-                    "url": "https://hmstu.eu.org/",
+                    "url": "https://www.hmstu.eu.org/",
                     "description": "A free, self-hosted AI canvas for generating and reshaping images, video, text, and graphics."
                 },
                 {
@@ -69,6 +76,20 @@
     </head>
     <body class="bg-background text-foreground antialiased">
         <div id="root"></div>
+        <!--
+            静态正文快照：给不执行 JS 的爬虫在根路径提供可爬内容。
+            应用启动后会填满 #root；此块位于 #root 外、视觉隐藏但保留渲染
+            （.seo-snapshot，见 global css），不影响应用布局。
+        -->
+        <div class="seo-snapshot" aria-hidden="true">
+            <h1>Infinite Canvas</h1>
+            <p>
+                Infinite Canvas is a free, self-hosted AI canvas for generating, connecting,
+                and reshaping images, video, text, and graphics in one continuous reasoning
+                workspace. Create image-to-video and text-to-video, design on an infinite
+                canvas, and connect nodes to compose generative workflows.
+            </p>
+        </div>
         <script src="/config.js"></script>
         <script type="module" src="/src/main.tsx"></script>
     </body>

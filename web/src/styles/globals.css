@@ -1079,3 +1079,15 @@
     border-radius: 0.6rem;
     font-size: 0.75rem;
 }
+/* 视觉隐藏但仍渲染、爬虫可见：不执行 JS 时在根路径提供真实正文（H1 + 简介） */
+.seo-snapshot {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
+    border: 0;
+}
