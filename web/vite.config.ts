@@ -50,4 +50,30 @@ export default defineConfig({
         __APP_VERSION__: JSON.stringify(localVersion),
         __APP_RELEASES__: JSON.stringify(parseChangelog(localChangelog)),
     },
+    build: {
+        // Split heavyweight vendors out of the entry chunk so first paint no longer
+        // ships the whole antd + pro-components + CodeMirror bundle. Each vendor
+        // is cached separately (content-hashed) and only its actual routes pull it in.
+        rollupOptions: {
+            output: {
+                // Split only third-party vendors into their own cached chunks so the
+                // app's lazy route imports (React.lazy on /image /video /canvas ...) still
+                // produce per-route dynamic chunks instead of being folded into one blob.
+                manualChunks: (id) => {
+                    if (!id.includes("node_modules")) return undefined;
+                    if (id.includes("antd") || id.includes("@ant-design")) return "antd";
+                    if (id.includes("@codemirror") || id.includes("@uiw/react-codemirror")) return "codemirror";
+                    if (id.includes("/react/") || id.includes("react-dom") || id.includes("react-router") || id.includes("@tanstack")) return "react-vendor";
+                    if (id.includes("i18next") || id.includes("react-i18next")) return "i18n";
+                    // motion (framer-motion) is intentionally NOT split: it is imported by
+                    // both the antd chunk and the app entry, so a separate chunk would create
+                    // a motion -> antd -> motion circular import. Let it ride the entry.
+                    return undefined;
+                },
+            },
+        },
+        // Cap how many vendor chunks the browser preloads; only the ones the
+        // entry actually uses get `<link rel="modulepreload">` injected.
+        modulePreload: { polyfill: false },
+    },
 });

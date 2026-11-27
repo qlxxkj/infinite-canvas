@@ -3,12 +3,15 @@ import { Link, useLocation, useNavigate } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 
 import { navigationTools, type NavigationToolSlug } from "@/constant/navigation-tools";
-import { AppConfigModal } from "@/components/layout/app-config-modal";
 import { MobileNavDrawer } from "@/components/layout/mobile-nav-drawer";
 import { cn } from "@/lib/utils";
-import { useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { useAgentStore } from "@/stores/use-agent-store";
 import { changeAppLocale, type AppLocale } from "@/i18n";
+
+// 配置弹窗（含 ChannelEditorDrawer → ModelScriptEditor → react-codemirror 整条链）按需加载，
+// 避免首屏（落地页）静态拉入 CodeMirror 等重型 vendor。
+const AppConfigModal = lazy(() => import("@/components/layout/app-config-modal").then((m) => ({ default: m.AppConfigModal })));
 
 export function AppTopNav() {
     const { t, i18n } = useTranslation();
@@ -112,7 +115,9 @@ export function AppTopNav() {
             ) : null}
 
             <MobileNavDrawer open={mobileNavOpen} activeToolSlug={activeToolSlug} onClose={() => setMobileNavOpen(false)} />
-            <AppConfigModal />
+            <Suspense fallback={null}>
+                <AppConfigModal />
+            </Suspense>
         </>
     );
 }
