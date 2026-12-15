@@ -205,10 +205,11 @@ async function readAgnesServerMessage(error: unknown): Promise<string | null> {
 }
 
 /** 创建 Agnes 视频任务；服务端队列满（video_queue_full）时自动排队重试。
- *  免费额度同一时间只能有 1 个视频在生成，重试间隔 20s，最多 10 次（约 3.3 分钟）。 */
+ *  免费额度同一时间只能有 1 个视频在生成，重试间隔 10s，最多 30 次（约 5 分钟）。
+ *  每次失败给用户可见的状态提示，而非静默等待。 */
 async function createAgnesVideoTask(config: AiConfig, model: string, prompt: string, references: ReferenceImage[], options?: VideoMediaOptions): Promise<VideoGenerationTask> {
     const body = await buildAgnesVideoBody(config, model, prompt, references, options);
-    const maxAttempts = 10;
+    const maxAttempts = 30;
     let lastMessage = "";
     for (let attempt = 0; attempt <= maxAttempts; attempt += 1) {
         if (options?.signal?.aborted) throw new DOMException("Aborted", "AbortError");
@@ -219,14 +220,18 @@ async function createAgnesVideoTask(config: AiConfig, model: string, prompt: str
             return { id, provider: "openai", model };
         } catch (error) {
             if (options?.signal?.aborted) throw error;
-            if (attempt === maxAttempts) break;
             const serverMessage = await readAgnesServerMessage(error);
-            // 服务端队列已满：等待 20s 后重试（串行锁保证本机最多 1 个任务在途，无需额外退避）
+            // 服务端队列已满：等待 10s 后重试，附带等待计数提示
             if (serverMessage?.includes("队列已满") || serverMessage?.includes("video_queue_full")) {
-                lastMessage = serverMessage;
-                await delay(20_000, options?.signal);
+                if (attempt === maxAttempts) {
+                    throw new Error(`Agnes 视频队列繁忙，已等待 ${Math.round((attempt * 10) / 6)} 分钟仍未排上。请稍后再试，或等待当前视频生成完成。`);
+                }
+                lastMessage = `Agnes 视频队列已满，正在等待第 ${attempt + 1}/${maxAttempts} 次…（约 ${Math.ceil(((attempt + 1) * 10) / 60)} 分钟）`;
+                console.info(lastMessage);
+                await delay(10_000, options?.signal);
                 continue;
             }
+            if (attempt === maxAttempts) break;
             throw new Error(readAxiosError(error, apiText("videoTaskCreateFailed")));
         }
     }
