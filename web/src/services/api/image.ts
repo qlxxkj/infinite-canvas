@@ -6,7 +6,7 @@ import { normalizePluginImages, runModelPlugin } from "./model-plugin";
 import { nanoid } from "nanoid";
 import { dataUrlToFile } from "@/lib/image-utils";
 import { buildImageReferencePromptText } from "@/lib/image-reference-prompt";
-import { imageToDataUrl } from "@/services/image-storage";
+import { imageToDataUrl, uploadImage } from "@/services/image-storage";
 import { imageSizePresets, inferMediaScale } from "@/lib/media-size";
 import type { ReferenceImage } from "@/types/image";
 
@@ -767,14 +767,14 @@ export async function requestGeneration(config: AiConfig, prompt: string, option
                 params: { size: requestSize, quality, count: n, ...(background ? { background } : {}) },
                 signal: options?.signal,
             });
-            return normalizePluginImages(result).map((dataUrl) => ({ id: nanoid(), dataUrl }));
+            return await localizeGeneratedImages(normalizePluginImages(result).map((dataUrl) => ({ id: nanoid(), dataUrl })), options);
         } catch (error) {
             throw new Error(readAxiosError(error, apiText("requestFailed")));
         }
     }
     if (requestConfig.apiFormat === "gemini") {
         try {
-            return await requestGeminiImages(requestConfig, prompt, [], n, options);
+            return await localizeGeneratedImages(await requestGeminiImages(requestConfig, prompt, [], n, options), options);
         } catch (error) {
             throw new Error(readAxiosError(error, apiText("requestFailed")));
         }
@@ -803,7 +803,7 @@ export async function requestGeneration(config: AiConfig, prompt: string, option
                 },
             );
             const images = await parseImagePayload(response.data);
-            return images;
+            return await localizeGeneratedImages(images, options);
         }
         const response = await axios.post<ImageApiResponse>(
             aiApiUrl(requestConfig, "/images/generations"),
@@ -825,7 +825,7 @@ export async function requestGeneration(config: AiConfig, prompt: string, option
             },
         );
         const images = await parseImagePayload(response.data);
-        return images;
+        return await localizeGeneratedImages(images, options);
     } catch (error) {
         throw new Error(readAxiosError(error, apiText("requestFailed")));
     }
@@ -851,14 +851,14 @@ export async function requestEdit(config: AiConfig, prompt: string, references: 
                 params: { size: requestSize, quality, count: n, ...(background ? { background } : {}) },
                 signal: options?.signal,
             });
-            return normalizePluginImages(result).map((dataUrl) => ({ id: nanoid(), dataUrl }));
+            return await localizeGeneratedImages(normalizePluginImages(result).map((dataUrl) => ({ id: nanoid(), dataUrl })), options);
         } catch (error) {
             throw new Error(readAxiosError(error, apiText("requestFailed")));
         }
     }
     if (requestConfig.apiFormat === "gemini") {
         try {
-            return await requestGeminiImages(requestConfig, requestPrompt, references, n, options);
+            return await localizeGeneratedImages(await requestGeminiImages(requestConfig, requestPrompt, references, n, options), options);
         } catch (error) {
             throw new Error(readAxiosError(error, apiText("requestFailed")));
         }
@@ -890,7 +890,7 @@ export async function requestEdit(config: AiConfig, prompt: string, references: 
             },
         );
         const images = await parseImagePayload(response.data);
-        return images;
+        return await localizeGeneratedImages(images, options);
     }
 
     const quality = normalizeQuality(config.quality);
@@ -921,7 +921,7 @@ export async function requestEdit(config: AiConfig, prompt: string, references: 
     try {
         const response = await axios.post<ImageApiResponse>(aiApiUrl(requestConfig, "/images/edits"), formData, { headers: aiHeaders(requestConfig), signal: options?.signal, timeout: IMAGE_REQUEST_TIMEOUT_MS });
         const images = await parseImagePayload(response.data);
-        return images;
+        return await localizeGeneratedImages(images, options);
     } catch (error) {
         throw new Error(readAxiosError(error, apiText("requestFailed")));
     }
@@ -989,6 +989,17 @@ export async function fetchImageModels(config: Pick<AiConfig, "baseUrl" | "apiKe
         console.warn("fetchImageModels: /models unavailable for", config.baseUrl, error instanceof Error ? error.message : error);
         return [];
     }
+}
+
+/** 把生成结果统一落地为本地存储（远端 URL 可能随时过期，转存本地才能稳定渲染）。 */
+async function localizeGeneratedImages(images: Array<{ id: string; dataUrl: string }>, options?: RequestOptions) {
+    return Promise.all(
+        images.map(async (item) => {
+            if (item.dataUrl.startsWith("data:")) return item;
+            const uploaded = await uploadImage(item.dataUrl, options);
+            return { ...item, dataUrl: uploaded.url };
+        }),
+    );
 }
 
 export async function fetchChannelModels(channel: ModelChannel) {
