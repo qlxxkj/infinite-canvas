@@ -991,13 +991,17 @@ export async function fetchImageModels(config: Pick<AiConfig, "baseUrl" | "apiKe
     }
 }
 
-/** 把生成结果统一落地为本地存储（远端 URL 可能随时过期，转存本地才能稳定渲染）。 */
+/** 把生成结果统一落地为本地存储（远端 URL 可能随时过期，转存本地才能稳定渲染）。
+ *  转存失败（CSP、网络等）时保留原值，避免生成中断。 */
 async function localizeGeneratedImages(images: Array<{ id: string; dataUrl: string }>, options?: RequestOptions) {
     return Promise.all(
         images.map(async (item) => {
-            if (item.dataUrl.startsWith("data:")) return item;
-            const uploaded = await uploadImage(item.dataUrl, options);
-            return { ...item, dataUrl: uploaded.url };
+            try {
+                const uploaded = await uploadImage(item.dataUrl, options);
+                return { ...item, dataUrl: uploaded.url };
+            } catch {
+                return item;
+            }
         }),
     );
 }
