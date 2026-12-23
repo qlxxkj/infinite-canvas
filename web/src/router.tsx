@@ -8,6 +8,7 @@ import HomePage from "@/pages/home";
 /** 非首页路由走 lazy chunk，首屏（首页）不背这些页面的包 */
 const ImagePage = lazy(() => import("@/pages/image"));
 const VideoPage = lazy(() => import("@/pages/video"));
+const NovelPage = lazy(() => import("@/pages/novel"));
 const AssetsPage = lazy(() => import("@/pages/assets"));
 const PromptsPage = lazy(() => import("@/pages/prompts"));
 const CanvasPage = lazy(() => import("@/pages/canvas"));
@@ -38,6 +39,7 @@ export const router = createBrowserRouter([
                 children: [
                     { path: "/image", element: <ImagePage /> },
                     { path: "/video", element: <VideoPage /> },
+                    { path: "/novel", element: <NovelPage /> },
                     { path: "/assets", element: <AssetsPage /> },
                     { path: "/prompts", element: <PromptsPage /> },
                     { path: "/canvas", element: <CanvasPage /> },

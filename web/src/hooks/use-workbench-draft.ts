@@ -10,9 +10,9 @@ type WorkbenchDraft = {
     references: ReferenceImage[];
 };
 
-const draftCache = new Map<"image" | "video", WorkbenchDraft>();
+const draftCache = new Map<"image" | "video" | "novel", WorkbenchDraft>();
 
-export function useWorkbenchDraft(scope: "image" | "video"): {
+export function useWorkbenchDraft(scope: "image" | "video" | "novel"): {
     prompt: string;
     setPrompt: Dispatch<SetStateAction<string>>;
     references: ReferenceImage[];

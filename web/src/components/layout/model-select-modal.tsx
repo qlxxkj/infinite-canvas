@@ -17,6 +17,7 @@ export function ModelSelectModal({ open, channel, selectedNames, onConfirm, onCl
     const [search, setSearch] = useState("");
     const [manual, setManual] = useState("");
     const [loading, setLoading] = useState(false);
+    const [fetchNotice, setFetchNotice] = useState("");
 
     useEffect(() => {
         if (!open) return;
@@ -26,6 +27,7 @@ export function ModelSelectModal({ open, channel, selectedNames, onConfirm, onCl
         setActiveTab(selectedNames.length ? "existing" : "new");
         setSearch("");
         setManual("");
+        setFetchNotice("");
     }, [open, selectedNames]);
 
     const currentList = activeTab === "new" ? fetched : existing;
@@ -70,7 +72,12 @@ export function ModelSelectModal({ open, channel, selectedNames, onConfirm, onCl
             const models = await fetchChannelModels(channel);
             setFetched(models);
             setActiveTab("new");
-            message.success(t("config.modelSelect.fetched", { count: models.length }));
+            if (models.length) {
+                setFetchNotice("");
+                message.success(t("config.modelSelect.fetched", { count: models.length }));
+            } else {
+                setFetchNotice("empty");
+            }
         } catch (error) {
             message.error(error instanceof Error ? error.message : t("config.modelSelect.fetchFailed"));
         } finally {
@@ -114,6 +121,12 @@ export function ModelSelectModal({ open, channel, selectedNames, onConfirm, onCl
                 </Button>
             </div>
             <div className="mt-2 text-xs text-stone-500">{t("config.modelSelect.description")}</div>
+
+            {fetchNotice === "empty" && (
+                <div className="mt-3 rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-amber-800 dark:border-amber-700/50 dark:bg-amber-900/20 dark:text-amber-300">
+                    {t("config.modelSelect.fetchEmpty")}
+                </div>
+            )}
 
             <Tabs
                 className="mt-3"

@@ -985,7 +985,9 @@ export async function fetchImageModels(config: Pick<AiConfig, "baseUrl" | "apiKe
             .filter((id): id is string => Boolean(id))
             .sort((a, b) => a.localeCompare(b));
     } catch (error) {
-        throw new Error(readAxiosError(error, apiText("modelReadFailed")));
+        // /models 端点在国内 OpenAI 兼容渠道（agents-ai 等）常缺失或 404：不阻塞渠道配置，记日志让用户手动添加模型
+        console.warn("fetchImageModels: /models unavailable for", config.baseUrl, error instanceof Error ? error.message : error);
+        return [];
     }
 }
 
