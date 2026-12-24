@@ -244,10 +244,10 @@ async function pollAgnesVideoTask(config: AiConfig, task: VideoGenerationTask, o
         const base = config.baseUrl.trim().replace(/\/+$/, "").replace(/\/v1$/, "");
         const model = modelOptionName(task.model);
         const url = `${withLocalProxy(base)}/agnesapi?video_id=${encodeURIComponent(task.id)}&model_name=${encodeURIComponent(model)}`;
-        const response = await axios.get<ApiVideoResponse>(url, { headers: aiHeaders(config), signal: options?.signal, validateStatus: (code) => code === 200 || code === 404 });
+        const response = await axios.get<ApiVideoResponse>(url, { headers: aiHeaders(config), signal: options?.signal, validateStatus: (code) => code === 200 || code === 404 || code === 429 });
         const raw = response.data;
-        // 任务尚未被轮询服务识别时返回 404，视为 pending，不中断轮询循环
-        if (response.status === 404 || (typeof raw === "object" && raw && "error" in raw && (raw as { error?: { code?: number } }).error?.code === 404)) {
+        // 任务尚未被轮询服务识别时返回 404；429 是免费额度限流，均视为 pending 继续轮询，不中断循环
+        if (response.status === 404 || response.status === 429 || (typeof raw === "object" && raw && "error" in raw && (raw as { error?: { code?: number } }).error?.code === 404)) {
             return { status: "pending" };
         }
         const video = unwrapVideoResponse(raw);
