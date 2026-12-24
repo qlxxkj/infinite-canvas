@@ -703,6 +703,8 @@ async function normalizeLog(log: Partial<GenerationLog>): Promise<GenerationLog>
 function serializeLog(log: GenerationLog): GenerationLog {
     return {
         ...log,
+        // blob: URL 只能存活在当前页面会话，刷新后失效；带 storageKey 的素材序列化时清掉 url，
+        // 读日志时由 normalizeLog 重新 resolve 成本地 objectURL，避免 <video> 加载过期 blob 报 CSP/加载错误
         references: log.references.map((item) => ({ ...item, dataUrl: item.storageKey ? "" : item.dataUrl })),
         video: log.video?.storageKey ? { ...log.video, url: "" } : log.video,
     };
