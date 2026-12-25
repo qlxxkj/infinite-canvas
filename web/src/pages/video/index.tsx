@@ -13,10 +13,11 @@ import { VideoSettingsPanel, normalizeVideoResolutionValue, normalizeVideoSizeVa
 import { canvasThemes } from "@/lib/canvas-theme";
 import { clampVideoSeconds } from "@/lib/media-size";
 import { formatBytes, formatDuration } from "@/lib/image-utils";
-import { deleteStoredMedia, resolveMediaUrl } from "@/services/file-storage";
+import { deleteStoredMedia, resolveMediaUrl, uploadMediaFile } from "@/services/file-storage";
 import { resolveImageUrl, ensureImagePreview, getImagePreviewRevision, previewUrlFor, subscribeImagePreviews, uploadImage } from "@/services/image-storage";
 import { createVideoGenerationTask, pollVideoGenerationTask, storeGeneratedVideo, type VideoGenerationTask } from "@/services/api/video";
 import { useAssetStore } from "@/stores/use-asset-store";
+import type { ReferenceVideo, ReferenceAudio } from "@/types/media";
 import { useWorkbenchAgentStore } from "@/stores/use-workbench-agent-store";
 import { useWorkbenchDraft } from "@/hooks/use-workbench-draft";
 import { boolConfig, modelOptionLabel, useConfigStore, useEffectiveConfig, type AiConfig } from "@/stores/use-config-store";
@@ -89,6 +90,7 @@ export default function VideoPage() {
     const [settingsOpen, setSettingsOpen] = useState(false);
     const [promptDialogOpen, setPromptDialogOpen] = useState(false);
     const [assetPickerOpen, setAssetPickerOpen] = useState(false);
+    const [referenceAssetPickerOpen, setReferenceAssetPickerOpen] = useState(false);
     const [startedAt, setStartedAt] = useState(0);
     const [elapsedMs, setElapsedMs] = useState(0);
     const [selectedLogIds, setSelectedLogIds] = useState<string[]>([]);
@@ -96,6 +98,10 @@ export default function VideoPage() {
     const [deleteConfirmOpen, setDeleteConfirmOpen] = useState(false);
     const [referenceDragTarget, setReferenceDragTarget] = useState(false);
     const [autoRunToken, setAutoRunToken] = useState(0);
+    /** 视频参考素材（上传或资产里选的 video 资产），生成时透传给 API 的 options.videos */
+    const [referenceVideos, setReferenceVideos] = useState<ReferenceVideo[]>([]);
+    /** 音频参考素材，生成时透传给 API 的 options.audios */
+    const [referenceAudios, setReferenceAudios] = useState<ReferenceAudio[]>([]);
     const videoCommand = useWorkbenchAgentStore((state) => state.videoCommand);
     const clearVideoCommand = useWorkbenchAgentStore((state) => state.clearVideoCommand);
     const updateAgentTask = useWorkbenchAgentStore((state) => state.updateTask);
@@ -117,16 +123,36 @@ export default function VideoPage() {
 
     const addReferences = async (files?: FileList | null) => {
         const selectedFiles = Array.from(files || []);
-        const unsupported = selectedFiles.filter((file) => !file.type.startsWith("image/"));
-        if (unsupported.length) message.warning(t("videoWorkbench.unsupportedFiles"));
         const imageFiles = selectedFiles.filter((file) => file.type.startsWith("image/")).slice(0, 7 - references.length);
-        const nextReferences = await Promise.all(
-            imageFiles.map(async (file) => {
-                const image = await uploadImage(file);
-                return { id: nanoid(), name: file.name, type: image.mimeType, dataUrl: image.url, storageKey: image.storageKey };
-            }),
-        );
-        setReferences((value) => [...value, ...nextReferences].slice(0, 7));
+        const videoFiles = selectedFiles.filter((file) => file.type.startsWith("video/"));
+        const audioFiles = selectedFiles.filter((file) => file.type.startsWith("audio/"));
+        if (imageFiles.length) {
+            const nextReferences = await Promise.all(
+                imageFiles.map(async (file) => {
+                    const image = await uploadImage(file);
+                    return { id: nanoid(), name: file.name, type: image.mimeType, dataUrl: image.url, storageKey: image.storageKey };
+                }),
+            );
+            setReferences((value) => [...value, ...nextReferences].slice(0, 7));
+        }
+        if (videoFiles.length) {
+            const nextVideos = await Promise.all(
+                videoFiles.slice(0, 3 - referenceVideos.length).map(async (file) => {
+                    const uploaded = await uploadMediaFile(file, "video");
+                    return { id: nanoid(), name: file.name, type: uploaded.mimeType, url: uploaded.url, storageKey: uploaded.storageKey, width: uploaded.width, height: uploaded.height, durationMs: uploaded.durationMs };
+                }),
+            );
+            setReferenceVideos((value) => [...value, ...nextVideos].slice(0, 3));
+        }
+        if (audioFiles.length) {
+            const nextAudios = await Promise.all(
+                audioFiles.slice(0, 3 - referenceAudios.length).map(async (file) => {
+                    const uploaded = await uploadMediaFile(file, "audio");
+                    return { id: nanoid(), name: file.name, type: uploaded.mimeType, url: uploaded.url, storageKey: uploaded.storageKey, durationMs: uploaded.durationMs };
+                }),
+            );
+            setReferenceAudios((value) => [...value, ...nextAudios].slice(0, 3));
+        }
     };
 
     const handleReferenceDragEnter = (event: DragEvent<HTMLDivElement>) => {
@@ -184,7 +210,7 @@ export default function VideoPage() {
         const batchStartedAt = performance.now();
         setStartedAt(batchStartedAt);
         try {
-            const task = await createVideoGenerationTask(snapshot.config, snapshot.text, snapshot.references);
+            const task = await createVideoGenerationTask(snapshot.config, snapshot.text, snapshot.references, { videos: snapshot.videos, audios: snapshot.audios });
             const log = buildLog({ prompt: snapshot.text, model, config: snapshot.config, references: snapshot.references, durationMs: 0, status: "pending", task });
             await saveLog(log, false);
             void pollGenerationLog(log, snapshot.config, agentTaskId);
@@ -231,7 +257,7 @@ export default function VideoPage() {
             openConfigDialog(true);
             return null;
         }
-        return { text, config: buildVideoConfig(effectiveConfig, model), references: [...references] };
+        return { text, config: buildVideoConfig(effectiveConfig, model), references: [...references], videos: [...referenceVideos], audios: [...referenceAudios] };
     };
 
     const retryResult = () => {
@@ -259,15 +285,20 @@ export default function VideoPage() {
         if (payload.kind === "text") {
             setPrompt(payload.content);
         } else if (payload.kind === "image") {
-            const stored = await uploadImage(payload.dataUrl);
-            setReferences((value) => [...value, { id: nanoid(), name: payload.title, type: stored.mimeType, dataUrl: stored.url, storageKey: stored.storageKey }].slice(0, 7));
+            // 资产里的图已带 storageKey（IndexedDB），直接复用，不必再转存
+            setReferences((value) => [...value, { id: nanoid(), name: payload.title, type: "image/png", dataUrl: payload.dataUrl, storageKey: payload.storageKey }].slice(0, 7));
+        } else if (payload.kind === "video") {
+            const resolvedUrl = payload.storageKey ? (await resolveMediaUrl(payload.storageKey, payload.url) || payload.url) : payload.url;
+            setReferenceVideos((value) => [...value, { id: nanoid(), name: payload.title, type: "video/mp4", url: resolvedUrl, storageKey: payload.storageKey, width: payload.width, height: payload.height }]);
         }
         setAssetPickerOpen(false);
+        setReferenceAssetPickerOpen(false);
     };
 
     const createSession = () => {
         setPrompt("");
         setReferences([]);
+        setReferenceVideos([]);
         setResults([]);
         setElapsedMs(0);
         setStartedAt(0);
@@ -413,6 +444,9 @@ export default function VideoPage() {
                                         <Button size="small" icon={<ClipboardPaste className="size-3.5" />} onClick={() => void addReferencesFromClipboard()}>
                                             {t("workbench.clipboard")}
                                         </Button>
+                                        <Button size="small" icon={<FolderPlus className="size-3.5" />} onClick={() => setReferenceAssetPickerOpen(true)}>
+                                            {t("workbench.pickFromAssets")}
+                                        </Button>
                                         <Button size="small" icon={<Upload className="size-3.5" />} onClick={() => fileInputRef.current?.click()}>
                                             {t("workbench.upload")}
                                         </Button>
@@ -439,6 +473,24 @@ export default function VideoPage() {
                                         </div>
                                     ))}
                                     {!references.length ? <div className="flex min-w-full items-center justify-center text-sm text-stone-500">{referenceDragTarget ? t("videoWorkbench.dropReferences") : t("videoWorkbench.noImages")}</div> : null}
+                                </div>
+                            </div>
+
+                            <div className="min-w-0">
+                                <div className="mb-2 flex items-center justify-between gap-3">
+                                    <span className="text-base font-semibold">{t("videoWorkbench.videoReferences")}</span>
+                                </div>
+                                <div className="flex min-h-12 w-full min-w-0 max-w-full gap-2 overflow-x-scroll overflow-y-hidden rounded-lg border border-dashed border-stone-300 p-2 pb-3 dark:border-stone-700">
+                                    {referenceVideos.map((video, index) => (
+                                        <div key={video.id} className="group relative size-20 shrink-0 overflow-hidden rounded-md border border-stone-200 bg-black dark:border-stone-800">
+                                            <video src={video.url} className="size-full object-cover" muted preload="metadata" />
+                                            <span className="absolute left-1 top-1 rounded bg-black/60 px-1.5 py-0.5 text-[10px] font-medium text-white">{index + 1}</span>
+                                            <button type="button" className="absolute right-1 top-1 hidden size-6 items-center justify-center rounded bg-black/60 text-white group-hover:flex" onClick={() => setReferenceVideos((value) => value.filter((ref) => ref.id !== video.id))} aria-label={t("videoWorkbench.removeVideo")}>
+                                                <Trash2 className="size-3.5" />
+                                            </button>
+                                        </div>
+                                    ))}
+                                    {!referenceVideos.length ? <div className="flex min-w-full items-center justify-center text-sm text-stone-500">{t("videoWorkbench.noVideos")}</div> : null}
                                 </div>
                             </div>
 
@@ -502,6 +554,7 @@ export default function VideoPage() {
             </Drawer>
             <PromptSelectDialog open={promptDialogOpen} onOpenChange={setPromptDialogOpen} onSelect={setPrompt} />
             <AssetPickerModal open={assetPickerOpen} defaultTab="my-assets" onInsert={(payload) => void insertPickedAsset(payload)} onClose={() => setAssetPickerOpen(false)} />
+            <AssetPickerModal open={referenceAssetPickerOpen} kinds={["image", "video"]} onInsert={(payload) => void insertPickedAsset(payload)} onClose={() => setReferenceAssetPickerOpen(false)} />
             <Modal title={t("workbench.deleteLogs")} open={deleteConfirmOpen} onCancel={() => setDeleteConfirmOpen(false)} onOk={deleteSelectedLogs} okText={t("common.delete")} okButtonProps={{ danger: true }} cancelText={t("common.cancel")}>
                 {t("workbench.deleteLogsConfirm", { count: selectedLogIds.length })}
             </Modal>

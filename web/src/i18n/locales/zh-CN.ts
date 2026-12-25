@@ -141,6 +141,7 @@ export default {
         prompt: "提示词",
         viewPrompts: "查看提示词库",
         viewAssets: "查看我的资产",
+        pickFromAssets: "从资产选择",
         clipboard: "剪切板",
         upload: "上传",
         adjust: "调整",

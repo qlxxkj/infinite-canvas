@@ -143,6 +143,7 @@ export default {
         prompt: "Prompt",
         viewPrompts: "Browse prompts",
         viewAssets: "Browse My Assets",
+        pickFromAssets: "Pick from assets",
         clipboard: "Clipboard",
         upload: "Upload",
         adjust: "Adjust",
