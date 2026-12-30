@@ -13,6 +13,7 @@ import type { MediaScale } from "@workbench/lib/media-size";
 import { workbenchMessageOptions } from "@workbench/components/ui/sonner";
 import { listCallScripts } from "./use-call-script-store";
 import type { ModelChannel, ModelGroup, ChannelModel } from "@infinite-canvas/shared/channels";
+import { getSystemAgnesChannel, SYSTEM_AGNES_CHANNEL_ID, normalizedBaseUrlKey } from "@infinite-canvas/shared/system-channel";
 import type { CallScript, ModelCapability } from "@infinite-canvas/shared/models";
 import type { AgentModelSettings, ModelCall, ReasoningEffort } from "@infinite-canvas/shared/model-execution";
 
@@ -189,7 +190,49 @@ export const useConfigStore = create<ConfigStore>()(persist(
         storage: createJSONStorage(() => localStorage),
         version: 3,
         partialize: (state) => ({ config: { ...state.config, channels: [], models: [], apiKey: "", baseUrl: "" } }),
-        merge: (persisted, current) => ({ ...current, config: { ...defaultConfig, ...(persisted as Pick<ConfigStore, "config"> | undefined)?.config, channels: [], models: [] } }),
+        merge: (persisted, current) => {
+            const persistedConfig = (persisted as Pick<ConfigStore, "config"> | undefined)?.config;
+            let config: AiConfig = { ...defaultConfig, ...persistedConfig, channels: [], models: [] };
+            // 注入系统 Agnes 渠道（部署方通过 env 配置启用时）：无等价 baseUrl 渠道才注入，不覆盖用户自配
+            const agnes = getSystemAgnesChannel();
+            if (agnes.enabled) {
+                const systemGroup: ModelGroup = {
+                    id: SYSTEM_AGNES_CHANNEL_ID,
+                    name: agnes.channelName,
+                    apiKey: agnes.apiKey,
+                    hasApiKey: true,
+                    models: [
+                        { name: agnes.imageModel, capability: "image" },
+                        { name: agnes.videoModel, capability: "video" },
+                        { name: agnes.textModel, capability: "text" },
+                    ],
+                };
+                const hasEquivalent = config.channels.some((ch) => normalizedBaseUrlKey(ch.baseUrl) === normalizedBaseUrlKey(agnes.baseUrl));
+                if (!hasEquivalent) {
+                    const systemChannel: ModelChannel = {
+                        id: SYSTEM_AGNES_CHANNEL_ID,
+                        name: agnes.channelName,
+                        baseUrl: agnes.baseUrl,
+                        groups: [systemGroup],
+                    };
+                    const channels = [...config.channels, systemChannel];
+                    const needsSystem = !channels[0]?.groups.some((g) => g.apiKey?.trim());
+                    if (needsSystem) {
+                        config = {
+                            ...config,
+                            channels,
+                            imageModel: config.imageModel || encodeGroupModel(systemGroup.id, agnes.imageModel),
+                            videoModel: config.videoModel || encodeGroupModel(systemGroup.id, agnes.videoModel),
+                            textModel: config.textModel || encodeGroupModel(systemGroup.id, agnes.textModel),
+                        };
+                    } else {
+                        config = { ...config, channels };
+                    }
+                }
+                config = { ...config, models: modelOptionsFromChannels(config.channels) };
+            }
+            return { ...current, config };
+        },
     },
 ));
 
