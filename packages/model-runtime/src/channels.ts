@@ -6,7 +6,9 @@ import { buildModelApiUrl } from "./script.js";
 export async function fetchChannelModels(baseUrl: string, apiKey: string, format: ModelListFormat, mapUrl: (url: string) => string, signal?: AbortSignal): Promise<string[]> {
     const base = baseUrl.replace(/\/+$/, "");
     const root = /\/v1(?:beta)?$/i.test(base) ? base : `${base}/v1beta`;
-    const endpoint = format === "gemini" ? `${root}/models` : buildModelApiUrl(baseUrl, "/models");
+    // 火山引擎方舟没有 /v1/models，但有 OpenAI 兼容的 /api/v3/models（返回 { models: [...] }）
+    const isVolcArk = /volc/i.test(base);
+    const endpoint = format === "gemini" ? `${root}/models` : isVolcArk ? `${base.replace(/\/api\/v3\/?$/, "")}/api/v3/models` : buildModelApiUrl(baseUrl, "/models");
     const url = mapUrl(endpoint);
     try {
         const response = await axios.get(url, {
@@ -14,7 +16,11 @@ export async function fetchChannelModels(baseUrl: string, apiKey: string, format
             signal,
         });
         if (response.data.error) throw new axios.AxiosError("Model list failed", undefined, response.config, response.request, response);
-        const names = format === "gemini" ? (response.data.models || []).map((item: { name?: string }) => item.name?.replace(/^models\//, "")) : (response.data.data || []).map((item: { id?: string }) => item.id);
+        const names = format === "gemini"
+            ? (response.data.models || []).map((item: { name?: string }) => item.name?.replace(/^models\//, ""))
+            : isVolcArk
+                ? ((response.data as { models?: Array<{ name?: string }>; data?: Array<{ id?: string }> }).models?.map((m) => m.name) || (response.data as { data?: Array<{ id?: string }> }).data?.map((m) => m.id) || [])
+                : (response.data.data || []).map((item: { id?: string }) => item.id);
         return names.filter((name: string | undefined): name is string => Boolean(name)).sort((a: string, b: string) => a.localeCompare(b));
     } catch (error) {
         signal?.throwIfAborted();
@@ -26,6 +32,7 @@ export async function fetchChannelModels(baseUrl: string, apiKey: string, format
             if (status === 429) throw new ModelExecutionError("MODEL_LIST_LIMITED");
             if (!error.response) throw new ModelExecutionError(url !== endpoint ? "MODEL_PROXY" : "MODEL_LIST_CONNECTION");
         }
-        throw new ModelExecutionError("MODEL_LIST_FAILED");
+        // 国内 OpenAI 兼容渠道常缺失 /models 端点：不阻塞渠道配置，让用户手动添加模型名
+        return [];
     }
 }

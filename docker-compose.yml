@@ -9,3 +9,11 @@ services:
     # environment:
     #   ANALYTICS_GA4_ID: G-XXXXXXXXXX                    # Google Analytics 4 衡量 ID
     #   ANALYTICS_BAIDU_ID: xxxxxxxxxxxxxxxxxxxxxxxxxxxx   # 百度统计站点 ID
+    #
+    # 系统默认 Agnes 渠道（可选，填了 AGNES_API_KEY 即全局开箱即用，所有访问者无需各自填 Key）：
+    #   AGNES_API_KEY: sk-xxxxxxxxxxxxxxxx            # Agnes API Key（必填，启用后默认渠道）
+    #   AGNES_BASE_URL: https://apihub.agnes-ai.com   # 默认值，通常无需修改
+    #   AGNES_IMAGE_MODEL: agnes-image-2.5-flash      # 默认值，可选
+    #   AGNES_VIDEO_MODEL: agnes-video-2.5            # 默认值，可选
+    #   AGNES_TEXT_MODEL: agnes-3.0-flash             # 默认值，可选
+    #   AGNES_CHANNEL_NAME: Agnes 官方                 # 渠道显示名，可选

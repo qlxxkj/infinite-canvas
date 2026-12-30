@@ -103,7 +103,7 @@ export function ChannelEditorPanel({ channel, groupId, onChange, newChannel, spo
             const models = [...new Set(await channels.listModels(channel, group!, listFormat, controller.signal))];
             if (controller.signal.aborted) return;
             if (!models.length) {
-                toast.info("未获取到可用模型", workbenchMessageOptions.info);
+                toast.info("上游未返回模型列表（该渠道可能不提供 /v1/models 接口），请手动添加模型名称", workbenchMessageOptions.info);
             } else if (models.length > 5) {
                 setFetched({ models, trigger, signal: controller.signal });
             } else {

@@ -93,8 +93,15 @@ export async function executeModel<A extends ModelAction>(run: ModelRun & { acti
             taskId: action === "video-query" ? run.taskId : undefined,
         }, host);
     } catch (error) {
-        if (action === "video-query" && axios.isAxiosError(error) && error.response?.status === 200 && error.response.data?.error) {
-            return { status: "failed", message: getModelErrorMessage(error.response.data) } as ModelResults[A];
+        if (action === "video-query") {
+            // 200 带 error 体 → failed；404/429 → 任务尚未就绪或被限流，视为 pending 继续轮询
+            const status = axios.isAxiosError(error) ? error.response?.status : undefined;
+            if (axios.isAxiosError(error) && error.response?.status === 200 && error.response.data?.error) {
+                return { status: "failed", message: getModelErrorMessage(error.response.data) } as ModelResults[A];
+            }
+            if ((status === 404 || status === 429) && !isAbort(error)) {
+                return { status: "pending" } as ModelResults[A];
+            }
         }
         throw toModelError(error, host.proxied);
     }
