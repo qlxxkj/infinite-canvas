@@ -22,15 +22,15 @@ const refImages = images.length
     ? await Promise.all(images.map((image) => (image.startsWith("blob:") ? utils.toDataUrl(image) : image)))
     : [];
 // Agnes 没有 /images/edits，参考图改图也走 /images/generations + extra_body.image；
-// 文生图队列对字段做白名单校验，结果统一走 b64_json 取回（远端 URL 不可直连转存）
+// 文生图队列对字段做白名单校验，只接受 model/prompt/size/ratio/n/response_format，
+// return_base64 / output_format 均不支持，结果靠 response_format: b64_json 取回
 const body = {
     model,
     prompt,
     size,
     ...(normalizedRatio ? { ratio: normalizedRatio } : {}),
-    ...(refImages.length
-        ? { extra_body: { image: refImages, response_format: "b64_json" } }
-        : { return_base64: true, response_format: "b64_json" }),
+    ...(refImages.length ? { extra_body: { image: refImages } } : {}),
+    response_format: "b64_json",
 };
 const results = [];
 const count = Math.max(1, Math.floor(options.count || 1));
