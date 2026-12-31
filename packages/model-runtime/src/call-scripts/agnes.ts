@@ -21,7 +21,8 @@ const normalizedRatio = rawRatio && rawRatio.toLowerCase() !== "auto" ? rawRatio
 const refImages = images.length
     ? await Promise.all(images.map((image) => (image.startsWith("blob:") ? utils.toDataUrl(image) : image)))
     : [];
-// Agnes 没有 /images/edits，参考图改图也走 /images/generations + extra_body.image
+// Agnes 没有 /images/edits，参考图改图也走 /images/generations + extra_body.image；
+// 文生图队列对字段做白名单校验，结果统一走 b64_json 取回（远端 URL 不可直连转存）
 const body = {
     model,
     prompt,
@@ -29,13 +30,13 @@ const body = {
     ...(normalizedRatio ? { ratio: normalizedRatio } : {}),
     ...(refImages.length
         ? { extra_body: { image: refImages, response_format: "b64_json" } }
-        : {}),
+        : { return_base64: true, response_format: "b64_json" }),
 };
 const results = [];
 const count = Math.max(1, Math.floor(options.count || 1));
 for (let i = 0; i < count; i += 1) {
     const result = await utils.http.post("/images/generations", body);
-    if (result.error) throw new Error("image request failed");
+    if (result.error) throw new Error(String(result.error.message || "image request failed"));
     const items = result.data;
     if (Array.isArray(items)) results.push(...items);
     else if (items) results.push(items);
@@ -174,7 +175,27 @@ if (mode === "reference") {
     body.videos = videos.map((url) => ({ url }));
     if (audios.length) body.audios = audios;
 }
-const created = await utils.http.post("/videos", body);
-return { id: created.video_id };`),
+// 免费额度同一时间只能有 1 个视频在途；队列满（video_queue_full）时
+// 等待 10s 自动排队重试，最多 30 次（约 5 分钟），其余错误直接上抛
+let created;
+for (let attempt = 0; attempt < 30; attempt += 1) {
+    try {
+        created = await utils.http.post("/videos", body);
+        break;
+    } catch (error) {
+        const status = error && (error.response?.status ?? error.status);
+        const message = String(error && error.message || "");
+        const queueFull = /video_queue_full|队列已满|queue.*full/i.test(message + " " + JSON.stringify((error.response && error.response.data) || {}));
+        if (status === 429 || queueFull) {
+            if (attempt === 29) throw new Error("Agnes 视频队列繁忙，已等待 5 分钟仍未排上。请稍后再试，或等待当前视频生成完成。");
+            await utils.sleep(10000);
+            continue;
+        }
+        throw error;
+    }
+}
+const id = created.video_id || created.id;
+if (!id) throw new Error("video task id missing");
+return { id };`),
     },
 ];
