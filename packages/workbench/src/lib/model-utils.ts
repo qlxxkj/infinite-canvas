@@ -22,9 +22,20 @@ export function guessCapability(name: string): ModelCapability {
 export function defaultCallScriptId(name: string, capability: ModelCapability) {
     if (capability === "image" && /gemini|nano[-_ ]?banana/i.test(name)) return "gemini-image";
     if (capability === "image" && /grok.*image/i.test(name)) return "grok-image";
+    if (/agnes/i.test(name) && capability === "image") return "agnes-image";
+    if (/agnes/i.test(name) && capability === "video") return "agnes-video";
     if (capability === "video" && /grok.*video/i.test(name)) return "grok-video-generations";
     if (capability === "audio") return "openai-chat-audio";
     return `openai-${capability}`;
+}
+
+/**
+ * 按名称强制匹配的调用脚本（如 Agnes 队列白名单限制），优先于用户历史配置里保存的 scriptId。
+ * 存量配置可能已被默认规则归到 openai-* 脚本，这些渠道的字段约束会直接 400。
+ */
+export function forcedCallScriptId(name: string, capability: ModelCapability): string | undefined {
+    if (/agnes/i.test(name) && (capability === "image" || capability === "video")) return `agnes-${capability}`;
+    return undefined;
 }
 
 /**

@@ -7,7 +7,7 @@ import { toast } from "sonner";
 
 import { createSettingsWriter } from "@workbench/utils/settings-writer";
 import { channels } from "@workbench/services/channels/runtime";
-import { defaultCallScriptId } from "@workbench/lib/model-utils";
+import { defaultCallScriptId, forcedCallScriptId } from "@workbench/lib/model-utils";
 import { defaultGenerationOptions, normalizeGenerationOptions, type GenerationOptions } from "@workbench/lib/generation-options";
 import type { MediaScale } from "@workbench/lib/media-size";
 import { workbenchMessageOptions } from "@workbench/components/ui/sonner";
@@ -155,7 +155,7 @@ export function getModelConfigIssue(config: AiConfig, value: string, scripts: Ca
     const decoded = decodeGroupModel(value);
     const name = modelOptionName(value);
     const { channel, group, model } = findGroupModel(config, value) || {};
-    const scriptId = requestedScriptId ?? (model && (model.scriptId ?? defaultCallScriptId(model.name, model.capability)));
+    const scriptId = requestedScriptId ?? (model && (forcedCallScriptId(model.name, model.capability) ?? model.scriptId ?? defaultCallScriptId(model.name, model.capability)));
     const script = scripts.find((item) => item.id === scriptId);
     let reason: string;
     if (!value) reason = "modelRequired";
@@ -297,7 +297,7 @@ export function resolveModelRequestConfig(config: AiConfig, value: string, reque
     const issue = getModelConfigIssue(config, value, undefined, requestedScriptId);
     if (issue) throw new Error(issue.message);
     const { channel, group, model } = findGroupModel(config, value)!;
-    const scriptId = requestedScriptId ?? model!.scriptId ?? defaultCallScriptId(model!.name, model!.capability);
+    const scriptId = requestedScriptId ?? (forcedCallScriptId(model!.name, model!.capability) ?? model!.scriptId ?? defaultCallScriptId(model!.name, model!.capability));
     const callScript = listCallScripts().find((item) => item.id === scriptId)!;
     return {
         groupId: group.id,
